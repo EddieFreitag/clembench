@@ -5,6 +5,13 @@ from dataclasses import dataclass
 import numpy as np
 import logging
 import os
+import sys
+from pathlib import Path
+sys.path.insert(
+    0,
+    str(Path(__file__).resolve().parents[2] / "analysis" / "few_shot"),
+)
+from prompt_adapter import add_fewshot_to_prompt
 
 from clemcore.backends import Model
 from clemcore.clemgame import GameSpec, Player, GameBenchmark, metrics
@@ -81,6 +88,10 @@ class ReferenceGameMaster(DialogueGameMaster):
         self.instruction_giver = InstructionGiver(self.player_models[0])
         self.instruction_follower = InstructionFollower(self.player_models[1])
         p1_initial_prompt = self.state.player_1_prompt_header
+
+        # Add demonstrations only when P1 is the evaluated role.
+        p1_initial_prompt = add_fewshot_to_prompt(self, 1, p1_initial_prompt)
+
         self.add_player(self.instruction_giver, initial_context=p1_initial_prompt)
         self.add_player(self.instruction_follower)
 
@@ -153,7 +164,11 @@ class ReferenceGameMaster(DialogueGameMaster):
         if player == self.instruction_giver:
             self.log_to_self('parse', parsed_response)
             # Game only has one round, so we can use the initial prompt header here
-            p2_prompt = self.state.player_2_prompt_header.replace('TARGET_EXPRESSION', parsed_response)
+            p2_prompt = self.state.player_2_prompt_header.replace("TARGET_EXPRESSION", parsed_response)
+
+            # Apply few-shot demonstrations to P2, if configured.
+            p2_prompt = add_fewshot_to_prompt(self, 2, p2_prompt)
+
             self.set_context_for(self.instruction_follower, p2_prompt)
         else:
             if parsed_response in self.state.target_grid_name:

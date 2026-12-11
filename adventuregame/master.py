@@ -3,6 +3,12 @@ import numpy as np
 import os
 from typing import List, Dict, Optional
 from dataclasses import dataclass, field
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "analysis" / "few_shot"))
+
+from prompt_adapter import add_fewshot_to_prompt
 from clemcore import backends
 from clemcore.backends import Model
 from clemcore.utils import file_utils
@@ -92,7 +98,14 @@ class AdventureGameMaster(DialogueGameMaster):
     def _on_before_game(self):
         self.log_key("adventure_info", self.state.adventure_info)
         # add the initial prompts to the message history:
-        self.set_context_for(self.player, self.state.first_message)
+        # Construct the original AdventureGame initial prompt.
+        p1_prompt = self.state.first_message
+
+        # Add demonstrations only for the evaluated player.
+        p1_prompt = add_fewshot_to_prompt(self, 1, p1_prompt)
+
+        # Set the initial context using the existing Clemcore method.
+        self.set_context_for(self.player, p1_prompt)
 
     def _validate_player_response(self, player: Player, utterance: str) -> bool:
         is_valid = True

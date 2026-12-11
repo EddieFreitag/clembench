@@ -4,6 +4,12 @@ from dataclasses import dataclass
 import random
 import copy
 import logging
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "analysis" / "few_shot"))
+
+from prompt_adapter import add_fewshot_to_prompt
 
 from clemcore import backends
 from clemcore.clemgame import GameBenchmark, GameSpec
@@ -95,8 +101,13 @@ class CodenamesGame(DialogueGameMaster):
         return instance_prompt_guesser
 
     def _on_before_game(self):
-        # add initial cluegiver prompt
-        self.set_context_for(self.cluegiver, self._get_cluegiver_prompt(True))
+        # Construct the original cluegiver prompt.
+        p1_prompt = self._get_cluegiver_prompt(True)
+
+        # Add demonstrations only when evaluating P1.
+        p1_prompt = add_fewshot_to_prompt(self, 1, p1_prompt)
+
+        self.set_context_for(self.cluegiver, p1_prompt)
 
     def _on_before_round(self):
         # let mock opponent reveal their cards
@@ -166,7 +177,9 @@ class CodenamesGame(DialogueGameMaster):
                 self.log_to_self(Turn_logs.WORD_TARGETED, {"word": target, "assignment": assignment})
             # add response of cluegiver embedded in guesser prompt to guesser history
             if self.current_round == 0:
-                self.set_context_for(self.guesser, self._get_guesser_initial_prompt())
+                p2_prompt = self._get_guesser_initial_prompt()
+                p2_prompt = add_fewshot_to_prompt(self, 2, p2_prompt)
+                self.set_context_for(self.guesser, p2_prompt)
             else:
                 context = self.get_context_for(self.guesser)
                 context["content"] += f"\n{self._get_guesser_intermittent_prompt()}"

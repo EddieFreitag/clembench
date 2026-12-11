@@ -2,6 +2,15 @@ from typing import Dict, Tuple, List, Union, Optional
 import logging
 from dataclasses import dataclass
 import numpy as np
+import sys
+from pathlib import Path
+
+sys.path.insert(
+    0,
+    str(Path(__file__).resolve().parents[2] / "analysis" / "few_shot"),
+)
+
+from prompt_adapter import add_fewshot_to_prompt
 
 from clemcore.backends import Model
 from clemcore.clemgame import GameSpec, GameMaster, GameBenchmark, Player
@@ -115,10 +124,30 @@ class Taboo(DialogueGameMaster):
     def _on_setup(self, **game_instance):
         target_word = game_instance["target_word"]
         related_words = game_instance["related_word"]
-        describer_initial_prompt, guesser_initial_prompt = self._format_initial_prompts(describer_initial_prompt = self.experiment["describer_initial_prompt"],
-                                                                                        guesser_initial_prompt = self.experiment["guesser_initial_prompt"],
-                                                                                        target_word = target_word,
-                                                                                        related_words = related_words)
+
+        describer_initial_prompt, guesser_initial_prompt = (
+            self._format_initial_prompts(
+                describer_initial_prompt=self.experiment["describer_initial_prompt"],
+                guesser_initial_prompt=self.experiment["guesser_initial_prompt"],
+                target_word=target_word,
+                related_words=related_words,
+            )
+        )
+
+        logger.info(
+            "Few-shot configuration: source=%s, shots=%s",
+            self.experiment.get("few_shot_source_role"),
+            self.experiment.get("few_shot_shots"),
+        )
+
+        self.describer = WordDescriber(self.player_models[0])
+        self.guesser = WordGuesser(self.player_models[1])
+
+        # Apply few-shot demonstrations to the evaluated role only.
+        describer_initial_prompt = add_fewshot_to_prompt(self, 1, describer_initial_prompt)
+
+        guesser_initial_prompt = add_fewshot_to_prompt(self, 2, guesser_initial_prompt)
+
         self.state = TabooGameState(
             target_word = target_word,
             related_words = related_words,
@@ -128,9 +157,6 @@ class Taboo(DialogueGameMaster):
             clue_error = None,
             guess_word = None
         )
-
-        self.describer = WordDescriber(self.player_models[0])
-        self.guesser = WordGuesser(self.player_models[1])
 
         self.add_player(self.describer, initial_context=describer_initial_prompt)
         self.add_player(self.guesser, initial_prompt=guesser_initial_prompt)

@@ -4,6 +4,12 @@ from typing import Dict, Tuple, List, Optional
 import logging
 import numpy as np
 import re
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "analysis" / "few_shot"))
+
+from prompt_adapter import add_fewshot_to_prompt
 
 from clemcore.backends import Model
 from clemcore.clemgame import GameSpec, GameMaster, GameBenchmark, Player, ResponseError, ParseError, RuleViolationError
@@ -398,7 +404,8 @@ class WordleWithClue(Wordle):
 
     def _add_players(self):
         self.guesser = WordGuesser(self.player_models[0], self.state.words, self.state.target_word)
-        self.add_player(self.guesser, initial_prompt=self.state.guesser_initial_prompt)
+        p1_prompt = add_fewshot_to_prompt(self, 1, self.state.guesser_initial_prompt)
+        self.add_player(self.guesser, initial_prompt=p1_prompt)
 
     def _on_before_game(self):
         content = f"{self.state.words['clue_lang']} {self.state.guesser_initial_clue}"
@@ -447,12 +454,18 @@ class WordleWithCritic(WordleWithClue):
     def _add_players(self):
         guesser_model = self.player_models[0]
         self.guesser = ReflectingWordGuesser(guesser_model, self.state.words, self.state.target_word)
-        self.add_player(self.guesser, initial_prompt=self.state.guesser_initial_prompt)
+        p1_prompt = add_fewshot_to_prompt(self, 1, self.state.guesser_initial_prompt)
+        self.add_player(self.guesser, initial_prompt=p1_prompt)
 
         critic_model = self.player_models[1] if len(self.player_models) > 1 else guesser_model
         self.critic = WordCritic(critic_model, self.state.words)
-        # set initial prompt from self.experiment because self.state.critic_initial_prompt is not yet set
-        self.add_player(self.critic, initial_prompt=self._prepare_older_version_prompt(self.experiment["guesser_critic_prompt"]))
+        # The critic's original prompt is stored in the experiment
+        # because state.critic_initial_prompt is not initialized yet.
+        p2_prompt = self._prepare_older_version_prompt(self.experiment["guesser_critic_prompt"])
+
+        p2_prompt = add_fewshot_to_prompt(self, 2, p2_prompt)
+
+        self.add_player(self.critic, initial_prompt=p2_prompt,)
 
     def _validate_player_response(self, player: Player, utterance: str) -> bool:
         if player == self.guesser:

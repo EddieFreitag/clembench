@@ -12,6 +12,12 @@ from clemcore.clemgame.metrics import METRIC_ABORTED, METRIC_SUCCESS, METRIC_LOS
 from clemcore.utils import file_utils, string_utils
 import math
 import re
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "analysis" / "few_shot"))
+
+from prompt_adapter import add_fewshot_to_prompt
 
 GAME_NAME = "guesswhat"
 
@@ -147,7 +153,12 @@ class GuessWhat(DialogueGameMaster):
 
 
     def _on_before_game(self):
-        self.set_context_for(self.guesser, self.state.guesser_initial_prompt)
+        prompt = self.state.guesser_initial_prompt
+
+        # Add demonstrations only when evaluating P1.
+        prompt = add_fewshot_to_prompt(self, 1, prompt)
+
+        self.set_context_for(self.guesser, prompt)
 
     def _on_after_round(self):
         if self.current_round + 1 >= self.state.max_turns:
@@ -219,8 +230,12 @@ class GuessWhat(DialogueGameMaster):
     def _on_valid_player_response(self, player: Player, parsed_response: str):
         if player == self.guesser:
             if self.current_round == 0:
-                # Include first question in the prompt
-                prompt_with_first_question = f"{self.state.answerer_initial_prompt}\n\n{parsed_response}"
+                # Include the first question in the answerer's initial prompt.
+                prompt_with_first_question = (f"{self.state.answerer_initial_prompt}\n\n"f"{parsed_response}")
+
+                # Add demonstrations only when evaluating P2.
+                prompt_with_first_question = add_fewshot_to_prompt(self, 2, prompt_with_first_question)
+
                 self.set_context_for(self.answerer, prompt_with_first_question)
             else:
                 self.set_context_for(self.answerer, parsed_response)

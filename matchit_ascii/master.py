@@ -2,6 +2,12 @@ import logging
 from typing import List, Dict, Tuple
 from dataclasses import dataclass
 import numpy as np
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "analysis" / "few_shot"))
+
+from prompt_adapter import add_fewshot_to_prompt
 
 from clemcore.backends import Model
 from clemcore.clemgame import Player, GameMaster, GameBenchmark, GameSpec
@@ -117,8 +123,17 @@ class MatchItAscii(DialogueGameMaster):
         self.player_a: MatchItPlayer = MatchItPlayer(self.player_models[0], "A")
         self.player_b: MatchItPlayer = MatchItPlayer(self.player_models[1], "B")
 
-        self.add_player(self.player_a, initial_context=self.state.prompt_a)
-        self.add_player(self.player_b, initial_context=self.state.prompt_b)
+        # Construct the original player prompts.
+        p1_prompt = self.state.prompt_a
+        p2_prompt = self.state.prompt_b
+
+        # Add demonstrations only to the evaluated role.
+        p1_prompt = add_fewshot_to_prompt(self, 1, p1_prompt)
+        p2_prompt = add_fewshot_to_prompt(self, 2, p2_prompt)
+
+        # Preserve the original player setup.
+        self.add_player(self.player_a, initial_context=p1_prompt)
+        self.add_player(self.player_b, initial_context=p2_prompt)
 
     @property
     def current_player(self) -> MatchItPlayer:

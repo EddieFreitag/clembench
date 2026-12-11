@@ -1,6 +1,12 @@
 from typing import List, Dict
 from dataclasses import dataclass, field
 import logging
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "analysis" / "few_shot"))
+
+from prompt_adapter import add_fewshot_to_prompt
 
 from clemcore.backends import Model
 from clemcore.clemgame import GameMaster, GameBenchmark, metrics, Player, GameSpec
@@ -79,9 +85,20 @@ class ImageGameMaster(DialogueGameMaster):
         self.instruction_follower = InstructionFollower(self.player_models[1],
                                                         name="Player 2",
                                                         game_role="Instruction Follower")
-        p1_initial_prompt = self.state.player_1_prompt_header + '\n' + self.state.target_grid + '\n' + self.state.player_1_question
+        # Construct the original ImageGame prompts.
+        p1_initial_prompt = (self.state.player_1_prompt_header + "\n" + self.state.target_grid + "\n" + self.state.player_1_question)
+
+        p2_initial_prompt = self.state.player_2_prompt_header
+
+        # Add demonstrations only to the evaluated player.
+        p1_initial_prompt = add_fewshot_to_prompt(self, 1, p1_initial_prompt)
+
+        p2_initial_prompt = add_fewshot_to_prompt(self, 2, p2_initial_prompt)
+
+        # Preserve the original context setup.
         self.add_player(self.instruction_giver, initial_context=p1_initial_prompt)
-        self.add_player(self.instruction_follower, initial_prompt=self.state.player_2_prompt_header)
+
+        self.add_player(self.instruction_follower, initial_prompt=p2_initial_prompt)
 
     def _validate_player_response(self, player: Player, response: str) -> bool:
         """
